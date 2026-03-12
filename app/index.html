@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini RAG Demo</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 0 16px;
+      line-height: 1.6;
+    }
+
+    h1 {
+      margin-bottom: 24px;
+    }
+
+    .card {
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    input[type="file"],
+    textarea,
+    button {
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .result {
+      white-space: pre-wrap;
+      background: #f7f7f7;
+      padding: 12px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .chunk {
+      background: #eef6ff;
+      border-left: 4px solid #4a90e2;
+      padding: 10px;
+      margin-top: 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+    }
+
+    .status {
+      margin-top: 10px;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+  <h1>Mini RAG Demo</h1>
+
+  <div class="card">
+    <h2>1. 上传文档</h2>
+    <input type="file" id="fileInput" accept=".txt" />
+    <button onclick="uploadFile()">上传文件</button>
+    <div class="status" id="uploadStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 提问</h2>
+    <textarea id="questionInput" placeholder="请输入你的问题"></textarea>
+    <button onclick="askQuestion()">提交问题</button>
+    <div class="status" id="askStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. 回答结果</h2>
+    <div><strong>问题：</strong></div>
+    <div class="result" id="questionResult">暂无</div>
+
+    <div style="margin-top: 16px;"><strong>回答：</strong></div>
+    <div class="result" id="answerResult">暂无</div>
+
+    <div style="margin-top: 16px;"><strong>命中的片段：</strong></div>
+    <div id="chunksResult">暂无</div>
+  </div>
+
+  <script>
+    const BASE_URL = "http://127.0.0.1:8000";
+
+    async function uploadFile() {
+      const fileInput = document.getElementById("fileInput");
+      const uploadStatus = document.getElementById("uploadStatus");
+
+      if (!fileInput.files.length) {
+        uploadStatus.textContent = "请先选择一个 txt 文件。";
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+
+      uploadStatus.textContent = "上传中...";
+
+      try {
+        const response = await fetch(`${BASE_URL}/upload`, {
+          method: "POST",
+          body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          uploadStatus.textContent = `上传失败：${data.detail || "未知错误"}`;
+          return;
+        }
+
+        uploadStatus.textContent =
+          `上传成功：${data.filename}，共切成 ${data.chunk_count} 个 chunk`;
+      } catch (error) {
+        uploadStatus.textContent = `上传失败：${error.message}`;
+      }
+    }
+
+    async function askQuestion() {
+      const question = document.getElementById("questionInput").value.trim();
+      const askStatus = document.getElementById("askStatus");
+      const questionResult = document.getElementById("questionResult");
+      const answerResult = document.getElementById("answerResult");
+      const chunksResult = document.getElementById("chunksResult");
+
+      if (!question) {
+        askStatus.textContent = "请输入问题。";
+        return;
+      }
+
+      askStatus.textContent = "提问中...";
+      chunksResult.innerHTML = "";
+
+      try {
+        const response = await fetch(`${BASE_URL}/chat_with_file`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            question: question
+          })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          askStatus.textContent = `提问失败：${data.detail || "未知错误"}`;
+          return;
+        }
+
+        askStatus.textContent = "提问成功。";
+        questionResult.textContent = data.question || question;
+        answerResult.textContent = data.answer || "无回答";
+
+        if (data.retrieved_chunks && data.retrieved_chunks.length > 0) {
+          chunksResult.innerHTML = "";
+          data.retrieved_chunks.forEach((chunk, index) => {
+            const div = document.createElement("div");
+            div.className = "chunk";
+            div.textContent = `片段 ${index + 1}：\n${chunk}`;
+            chunksResult.appendChild(div);
+          });
+        } else {
+          chunksResult.textContent = "没有命中相关片段。";
+        }
+      } catch (error) {
+        askStatus.textContent = `提问失败：${error.message}`;
+      }
+    }
+  </script>
+</body>
+</html>
