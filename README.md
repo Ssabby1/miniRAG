@@ -1,4 +1,4 @@
-# AI Intern Day1 - FastAPI Mini Project
+# FastAPI Mini Project
 
 一个用于练习 AI 应用开发的轻量后端项目，包含基础接口、聊天接口和简单的文档问答流程。
 
